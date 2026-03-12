@@ -612,16 +612,29 @@ Please provide a helpful, accurate, and educational response about this agricult
     def validate_api_key(self) -> bool:
         """
         Validate that the API key is working.
-        
-        Returns:
-            bool: True if API key is valid, False otherwise
+
+        Returns True if the key is valid (even if quota/rate limited).
+        Returns False ONLY if the key is genuinely invalid/unauthorized.
         """
         try:
             # Try a simple generation to test the API key
             self.model.generate_content("Hello")
+            logger.info("API key validation successful")
             return True
         except Exception as e:
-            logger.error(f"API key validation failed: {e}")
+            error_str = str(e).lower()
+            # Quota / rate-limit errors mean the key IS valid — just temporarily limited
+            quota_errors = [
+                'quota', 'rate limit', 'resource exhausted', 'resourceexhausted',
+                '429', 'too many requests', 'limit exceeded', 'overloaded',
+                'free_tier', 'rate-limit', 'ratequotaexceeded'
+            ]
+            if any(pattern in error_str for pattern in quota_errors):
+                logger.warning(f"API key is valid but rate/quota limited: {e}. Server will start normally.")
+                return True  # Key is valid, just limited — allow server to start
+
+            # Genuinely invalid key
+            logger.error(f"API key validation failed (invalid key): {e}")
             return False
     
     def get_model_info(self) -> Dict[str, Any]:
